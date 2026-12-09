@@ -114,18 +114,48 @@ login shells (such as `ssh`) and in batch scripts that start with `#!/bin/bash -
 Conda's own Python is not on `PATH`, so `python3` is always the system Python. The Miniforge
 and pixi versions are set by the `MINIFORGE_VERSION` and `PIXI_VERSION` build args.
 
+# Job Status Email
+
+Slurm can email job status updates. Ask for them with `--mail-type` and `--mail-user`:
+```
+sbatch --mail-type=BEGIN,END,FAIL --mail-user=you@example.com job.sh
+```
+or in the batch script:
+```
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=you@example.com
+```
+By default, mail goes to a bundled [Mailpit](https://mailpit.axllent.org) container. Nothing
+leaves your machine, and every message is shown in its web inbox at
+<http://localhost:8025> (`MAIL_UI_PORT`).
+
+To deliver real mail, point the cluster at an SMTP server when starting it, for example:
+```
+SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_TLS=starttls \
+SMTP_USER=me@example.com SMTP_PASSWORD='app-password' MAIL_FROM=me@example.com \
+docker compose up -d
+```
+`SMTP_TLS` is `off`, `starttls` (usually port 587) or `on` (implicit TLS, usually port 465).
+Setting `SMTP_USER` requires `SMTP_TLS=starttls` or `on`: the cluster won't send a password over
+an unencrypted connection.
+Many providers only accept a `MAIL_FROM` that matches the account you log in with. Always
+pass `--mail-user` with a real address: without it Slurm mails `admin@slurmmaster.local`,
+which shows up in Mailpit but can't be delivered by a real SMTP server.
+If mail doesn't arrive, check `sudo cat /var/log/msmtp/msmtp.log` on `slurm-master`.
+
 # Running Multiple Clusters Simultaneously
 
 By default the cluster containers are named `slurm-frontend`, `slurm-master`, `slurm-node1`, etc.,
-and the only host port published is the frontend's SSH port (`SSH_PORT`, default `2222`). A second
-cluster can be started alongside the first as long as it uses a different Compose project name,
-`CLUSTER_NAME`, and `SSH_PORT`:
+and the only host ports published are the frontend's SSH port (`SSH_PORT`, default `2222`) and
+the Mailpit inbox (`MAIL_UI_PORT`, default `8025`). A second cluster can be started alongside the
+first as long as it uses a different Compose project name, `CLUSTER_NAME`, `SSH_PORT` and
+`MAIL_UI_PORT`:
 ```
-CLUSTER_NAME=cluster2 SSH_PORT=2223 docker-compose -p cluster2 -f docker-compose.yml up -d
+CLUSTER_NAME=cluster2 SSH_PORT=2223 MAIL_UI_PORT=8026 docker-compose -p cluster2 -f docker-compose.yml up -d
 ```
 The `-p` flag keeps the network and volume isolated from other instances, `CLUSTER_NAME`
 keeps the container names unique (`cluster2-frontend`, `cluster2-master`, ...), and `SSH_PORT`
-avoids a host port conflict, so you can still run:
+and `MAIL_UI_PORT` avoid host port conflicts, so you can still run:
 ```
 docker exec -it cluster2-frontend bash
 ```
@@ -154,6 +184,11 @@ Defaults are set in the `.env` file and can be overridden via environment variab
 | `CLUSTER_NAME` | `slurm` | Prefix for container names; set uniquely per instance to run multiple clusters at once |
 | `SSH_PORT` | `2222` | Host port (on `127.0.0.1`) forwarded to SSH on the frontend; set uniquely per instance to run multiple clusters at once |
 | `DATA_DIR` | `./data` | Host directory mounted at `/data` in every container |
+| `MAIL_UI_PORT` | `8025` | Host port (on `127.0.0.1`) for the Mailpit web inbox; set uniquely per instance to run multiple clusters at once |
+| `SMTP_HOST` / `SMTP_PORT` | `mailpit` / `1025` | SMTP server that job status email is sent through |
+| `SMTP_TLS` | `off` | `off`, `starttls` or `on` |
+| `SMTP_USER` / `SMTP_PASSWORD` | (empty) | SMTP login; leave empty for no authentication |
+| `MAIL_FROM` | `slurm@slurmmaster.local` | Sender address on job status email |
 
 ## Building with Different Ubuntu Versions
 

@@ -112,6 +112,16 @@ RUN ARCH_TRIPLET="$(uname -m)-linux-gnu" \
  && ln -sf ${ARCH_TRIPLET}/libmunge.so.2 /usr/lib/libmunge.so.2 \
  && ln -sf ${ARCH_TRIPLET}/pkgconfig/munge.pc /usr/lib/pkgconfig/munge.pc
 
+# Job status email: slurmctld runs MailProg=/usr/bin/mail (bsd-mailx), which hands the
+# message to msmtp as /usr/sbin/sendmail. msmtp is configured at startup from the SMTP_*
+# environment variables by docker-entrypoint.sh.
+RUN apt-get update -y \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    bsd-mailx \
+    ca-certificates \
+    msmtp-mta \
+ && rm -rf /var/lib/apt/lists/*
+
 # Conda (Miniforge, which defaults to the conda-forge channel) and pixi. Installed
 # system-wide because /home/admin is a shared volume that hides anything the image puts
 # there. Users' conda envs (~/.conda/envs) and pixi caches land in that shared home, so

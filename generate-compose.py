@@ -73,9 +73,23 @@ services:
       - ${{DATA_DIR}}:/data
     environment:
       SLURM_CPUS_ON_NODE: ${{SLURM_CPUS_ON_NODE}}
+      SMTP_HOST: ${{SMTP_HOST}}
+      SMTP_PORT: ${{SMTP_PORT}}
+      SMTP_TLS: ${{SMTP_TLS}}
+      SMTP_USER: ${{SMTP_USER}}
+      SMTP_PASSWORD: ${{SMTP_PASSWORD}}
+      MAIL_FROM: ${{MAIL_FROM}}
     depends_on:
       slurmfrontend:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    container_name: ${{CLUSTER_NAME}}-mail
+    hostname: mailpit
+    ports:
+      - "127.0.0.1:${{MAIL_UI_PORT}}:8025"
 """
 
 NODE_TEMPLATE = """  slurmnode{n}:

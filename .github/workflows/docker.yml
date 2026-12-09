@@ -29,7 +29,9 @@ jobs:
         uses: actions/checkout@v4
       -
         name: Build and start containers
-        run: UBUNTU_BASE=ubuntu:${{ matrix.ubuntu }} docker compose -f docker-compose.yml up -d --build --pull never --wait
+        run: |
+          docker compose -f docker-compose.yml pull mailpit
+          UBUNTU_BASE=ubuntu:${{ matrix.ubuntu }} docker compose -f docker-compose.yml up -d --build --pull never --wait
       -
         name: Check cluster logs
         run: docker compose -f docker-compose.yml logs
@@ -57,6 +59,17 @@ jobs:
           echo "from-host" > data/host.txt
           docker exec slurm-frontend srun -N3 --ntasks-per-node=1 bash -c 'grep -qx from-host /data/host.txt && hostname > /data/$(hostname).txt'
           for n in 1 2 3; do grep -qx "slurmnode$n" "data/slurmnode$n.txt"; done
+      -
+        name: Test job status email is delivered to Mailpit
+        run: |
+          docker exec slurm-frontend sbatch --wait --mail-type=BEGIN,END --mail-user=ci@example.com --wrap 'hostname'
+          for i in $(seq 1 15); do
+            subjects=$(curl -fsS http://127.0.0.1:8025/api/v1/messages | jq -r '.messages[].Subject')
+            grep -q "Began" <<<"$subjects" && grep -q "Ended" <<<"$subjects" && break
+            sleep 1
+          done
+          echo "$subjects"
+          grep -q "Began" <<<"$subjects" && grep -q "Ended" <<<"$subjects"
       -
         name: Test ssh login to the frontend from the host
         run: |
@@ -80,7 +93,9 @@ jobs:
         uses: actions/checkout@v4
       -
         name: Build and start containers
-        run: UBUNTU_BASE=ubuntu:${{ matrix.ubuntu }} docker compose -f docker-compose.yml up -d --build --pull never --wait
+        run: |
+          docker compose -f docker-compose.yml pull mailpit
+          UBUNTU_BASE=ubuntu:${{ matrix.ubuntu }} docker compose -f docker-compose.yml up -d --build --pull never --wait
       -
         name: Check cluster logs
         run: docker compose -f docker-compose.yml logs
@@ -108,6 +123,17 @@ jobs:
           echo "from-host" > data/host.txt
           docker exec slurm-frontend srun -N3 --ntasks-per-node=1 bash -c 'grep -qx from-host /data/host.txt && hostname > /data/$(hostname).txt'
           for n in 1 2 3; do grep -qx "slurmnode$n" "data/slurmnode$n.txt"; done
+      -
+        name: Test job status email is delivered to Mailpit
+        run: |
+          docker exec slurm-frontend sbatch --wait --mail-type=BEGIN,END --mail-user=ci@example.com --wrap 'hostname'
+          for i in $(seq 1 15); do
+            subjects=$(curl -fsS http://127.0.0.1:8025/api/v1/messages | jq -r '.messages[].Subject')
+            grep -q "Began" <<<"$subjects" && grep -q "Ended" <<<"$subjects" && break
+            sleep 1
+          done
+          echo "$subjects"
+          grep -q "Began" <<<"$subjects" && grep -q "Ended" <<<"$subjects"
       -
         name: Test ssh login to the frontend from the host
         run: |
@@ -145,8 +171,8 @@ jobs:
       -
         name: Start two simultaneous clusters with distinct CLUSTER_NAME
         run: |
-          CLUSTER_NAME=clustera SSH_PORT=2222 docker compose -p clustera up -d --wait
-          CLUSTER_NAME=clusterb SSH_PORT=2223 docker compose -p clusterb up -d --wait
+          CLUSTER_NAME=clustera SSH_PORT=2222 MAIL_UI_PORT=8025 docker compose -p clustera up -d --wait
+          CLUSTER_NAME=clusterb SSH_PORT=2223 MAIL_UI_PORT=8026 docker compose -p clusterb up -d --wait
       -
         name: Check container names reflect CLUSTER_NAME
         run: |

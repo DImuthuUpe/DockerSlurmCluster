@@ -69,7 +69,7 @@ class GenerateComposeTests(unittest.TestCase):
         result, content = run_generator()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('- "127.0.0.1:${SSH_PORT}:22"', content)
-        self.assertEqual(content.count("ports:"), 1, "only the frontend should publish a host port")
+        self.assertEqual(content.count("ports:"), 2, "only the frontend (ssh) and mailpit (web UI) publish host ports")
 
     def test_data_dir_mounted_in_all_containers(self):
         result, content = run_generator("--nodes", "4")
@@ -78,6 +78,16 @@ class GenerateComposeTests(unittest.TestCase):
         self.assertEqual(content.count("- ${DATA_DIR}:/data"), 3)
         node_common = content.split("services:")[0]
         self.assertIn("- ${DATA_DIR}:/data", node_common)
+
+    def test_mailpit_service_and_master_smtp_env(self):
+        result, content = run_generator()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("  mailpit:\n", content)
+        self.assertIn("container_name: ${CLUSTER_NAME}-mail", content)
+        self.assertIn('- "127.0.0.1:${MAIL_UI_PORT}:8025"', content)
+        master = content.split("\n  slurmmaster:\n")[1].split("\n  mailpit:\n")[0]
+        for var in ("SMTP_HOST", "SMTP_PORT", "SMTP_TLS", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM"):
+            self.assertIn(f"{var}: ${{{var}}}", master)
 
     def test_output_is_valid_compose_config(self):
         docker = subprocess.run(["docker", "compose", "version"], capture_output=True)
